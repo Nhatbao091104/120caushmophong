@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/auth";
 import { runPeerSync } from "@/lib/sync";
+import { parseId, requireAdmin } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +9,11 @@ export async function POST(
   _req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const s = await getAdminSession();
-  if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const s = await requireAdmin();
+  if (s instanceof NextResponse) return s;
   const { id } = await ctx.params;
-  const pid = Number(id);
-  if (!Number.isFinite(pid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const pid = parseId(id);
+  if (pid instanceof NextResponse) return pid;
   const result = await runPeerSync(pid);
   return NextResponse.json({ ok: true, result });
 }

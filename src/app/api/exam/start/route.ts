@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { ensureSeed } from "@/lib/seed";
 import { SCENARIOS_PER_EXAM, PARTS_PER_SCENARIO, MAX_TOTAL_SCORE } from "@/lib/scoring";
+import { jsonError } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -23,10 +24,7 @@ export async function POST(req: Request) {
   const body = await req.json();
   const { courseCode, sbd, idNumber } = body ?? {};
   if (!courseCode || !sbd) {
-    return NextResponse.json(
-      { error: "Vui lòng nhập mã khóa học và số báo danh." },
-      { status: 400 },
-    );
+    return jsonError("Vui lòng nhập mã khóa học và số báo danh.", 400);
   }
 
   const [course] = await db
@@ -39,10 +37,7 @@ export async function POST(req: Request) {
       ),
     );
   if (!course) {
-    return NextResponse.json(
-      { error: `Không tồn tại khóa học "${courseCode}".` },
-      { status: 404 },
-    );
+    return jsonError(`Không tồn tại khóa học "${courseCode}".`, 404);
   }
 
   const [student] = await db
@@ -56,20 +51,15 @@ export async function POST(req: Request) {
       ),
     );
   if (!student) {
-    return NextResponse.json(
-      {
-        error: `Không tìm thấy học viên có SBD "${sbd}" trong khóa "${course.code}". Vui lòng kiểm tra lại.`,
-      },
-      { status: 404 },
+    return jsonError(
+      `Không tìm thấy học viên có SBD "${sbd}" trong khóa "${course.code}". Vui lòng kiểm tra lại.`,
+      404,
     );
   }
 
   // Kiểm tra xác thực CCCD (tuỳ chọn để phòng gian lận)
   if (idNumber && String(idNumber).trim() !== student.idNumber) {
-    return NextResponse.json(
-      { error: "Số CCCD không khớp với hồ sơ học viên." },
-      { status: 403 },
-    );
+    return jsonError("Số CCCD không khớp với hồ sơ học viên.", 403);
   }
 
   // Mỗi học viên chỉ được thi 1 lần. Kiểm tra các phiên thi (chưa bị xóa) đã có.
@@ -96,12 +86,9 @@ export async function POST(req: Request) {
   const hasCompleted = existingSessions.some((s) => s.completedAt);
   if (hasCompleted) {
     if (!student.retakeApproved) {
-      return NextResponse.json(
-        {
-          error:
-            "Học viên đã hoàn thành bài thi. Mỗi học viên chỉ được thi 1 lần — vui lòng liên hệ quản trị viên để được duyệt thi lại.",
-        },
-        { status: 403 },
+      return jsonError(
+        "Học viên đã hoàn thành bài thi. Mỗi học viên chỉ được thi 1 lần — vui lòng liên hệ quản trị viên để được duyệt thi lại.",
+        403,
       );
     }
     // Tiêu thụ lượt duyệt: mỗi lần admin duyệt chỉ cho thi lại đúng 1 lần.
@@ -116,10 +103,7 @@ export async function POST(req: Request) {
     .select({ id: scenarios.id, number: scenarios.number })
     .from(scenarios);
   if (all.length < SCENARIOS_PER_EXAM) {
-    return NextResponse.json(
-      { error: "Ngân hàng câu hỏi chưa đủ 120 câu" },
-      { status: 500 },
-    );
+    return jsonError("Ngân hàng câu hỏi chưa đủ 120 câu", 500);
   }
   const shuffled = [...all].sort(() => Math.random() - 0.5);
   const pickedRows = shuffled.slice(0, SCENARIOS_PER_EXAM);

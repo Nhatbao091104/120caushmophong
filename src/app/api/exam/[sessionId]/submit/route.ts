@@ -7,6 +7,7 @@ import {
   MAX_TOTAL_SCORE,
   scoreScenario,
 } from "@/lib/scoring";
+import { jsonError, parseId } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +16,8 @@ export async function POST(
   ctx: { params: Promise<{ sessionId: string }> },
 ) {
   const { sessionId } = await ctx.params;
-  const id = Number(sessionId);
-  if (!Number.isFinite(id)) {
-    return NextResponse.json({ error: "sessionId không hợp lệ" }, { status: 400 });
-  }
+  const id = parseId(sessionId, "sessionId không hợp lệ");
+  if (id instanceof NextResponse) return id;
   const body = await req.json();
   // mcAnswers: mảng 10 tình huống, mỗi phần tử là mảng 4 đáp án (1 ý = 0,25đ)
   const mcs: (number | null)[][] = body.mcAnswers ?? [];
@@ -28,7 +27,7 @@ export async function POST(
     .from(examSessions)
     .where(eq(examSessions.id, id));
   if (!session) {
-    return NextResponse.json({ error: "Không tìm thấy phiên thi" }, { status: 404 });
+    return jsonError("Không tìm thấy phiên thi", 404);
   }
   if (session.completedAt) {
     return NextResponse.json({ ok: true, alreadyDone: true });

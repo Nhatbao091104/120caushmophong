@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { syncPeers } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getAdminSession } from "@/lib/auth";
+import { parseId, requireAdmin } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -10,12 +10,11 @@ export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const s = await getAdminSession();
-  if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const s = await requireAdmin();
+  if (s instanceof NextResponse) return s;
   const { id } = await ctx.params;
-  const pid = Number(id);
-  if (!Number.isFinite(pid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const pid = parseId(id);
+  if (pid instanceof NextResponse) return pid;
   const body = await req.json();
   const set: Record<string, unknown> = {};
   if (typeof body.name === "string") set.name = body.name.trim();
@@ -35,12 +34,11 @@ export async function DELETE(
   _req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const s = await getAdminSession();
-  if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const s = await requireAdmin();
+  if (s instanceof NextResponse) return s;
   const { id } = await ctx.params;
-  const pid = Number(id);
-  if (!Number.isFinite(pid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const pid = parseId(id);
+  if (pid instanceof NextResponse) return pid;
   await db.delete(syncPeers).where(eq(syncPeers.id, pid));
   return NextResponse.json({ ok: true });
 }
