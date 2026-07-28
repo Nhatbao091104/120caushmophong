@@ -3,13 +3,14 @@ import { db } from "@/db";
 import { courses } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getAdminSession } from "@/lib/auth";
+import { apiHandler, readJsonBody } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
-export async function PATCH(
+export const PATCH = apiHandler(async (
   req: Request,
   ctx: { params: Promise<{ id: string }> },
-) {
+) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -17,7 +18,7 @@ export async function PATCH(
   const sid = Number(id);
   if (!Number.isFinite(sid))
     return NextResponse.json({ error: "id sai" }, { status: 400 });
-  const body = await req.json();
+  const body = await readJsonBody(req);
   const set: Record<string, unknown> = {};
   if (typeof body.isLocked === "boolean") set.isLocked = body.isLocked;
   if (typeof body.name === "string") set.name = body.name.trim();
@@ -36,13 +37,17 @@ export async function PATCH(
     .set(set)
     .where(eq(courses.id, sid))
     .returning();
+  if (!row)
+    return NextResponse.json({ error: "Không tìm thấy khóa" }, {
+      status: 404,
+    });
   return NextResponse.json({ course: row });
-}
+});
 
-export async function DELETE(
+export const DELETE = apiHandler(async (
   _req: Request,
   ctx: { params: Promise<{ id: string }> },
-) {
+) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -52,9 +57,14 @@ export async function DELETE(
     return NextResponse.json({ error: "id sai" }, { status: 400 });
   // Soft delete để đồng bộ được về các peer
   const now = new Date();
-  await db
+  const [row] = await db
     .update(courses)
     .set({ deletedAt: now, updatedAt: now })
-    .where(eq(courses.id, sid));
+    .where(eq(courses.id, sid))
+    .returning();
+  if (!row)
+    return NextResponse.json({ error: "Không tìm thấy khóa" }, {
+      status: 404,
+    });
   return NextResponse.json({ ok: true });
-}
+});

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { buildSyncXml, logSync } from "@/lib/sync";
+import { apiHandler, errorMessage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request) {
+export const GET = apiHandler(async (req: Request) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -15,10 +16,24 @@ export async function GET(req: Request) {
     const d = new Date(sinceStr);
     if (!isNaN(d.getTime())) since = d;
   }
-  const { xml, counts, generatedAt } = await buildSyncXml({
-    since,
-    sourceName: `admin-export-by-${session.username}`,
-  });
+  let xml: string;
+  let counts: Awaited<ReturnType<typeof buildSyncXml>>["counts"];
+  let generatedAt: Date;
+  try {
+    ({ xml, counts, generatedAt } = await buildSyncXml({
+      since,
+      sourceName: `admin-export-by-${session.username}`,
+    }));
+  } catch (e) {
+    console.error("[api] Xuất XML thất bại:", e);
+    await logSync(
+      "export",
+      "error",
+      { courses: 0, students: 0, sessions: 0 },
+      errorMessage(e),
+    );
+    throw e;
+  }
   await logSync("export", "success", counts, `Admin xuất file XML`);
   const fname = `sync-${generatedAt
     .toISOString()
@@ -30,4 +45,4 @@ export async function GET(req: Request) {
       "content-disposition": `attachment; filename="${fname}"`,
     },
   });
-}
+});

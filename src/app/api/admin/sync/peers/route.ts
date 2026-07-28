@@ -4,10 +4,11 @@ import { syncPeers } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { getAdminSession } from "@/lib/auth";
+import { apiHandler, errorMessage, readJsonBody } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export const GET = apiHandler(async () => {
   const s = await getAdminSession();
   if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   const rows = await db
@@ -15,13 +16,13 @@ export async function GET() {
     .from(syncPeers)
     .orderBy(desc(syncPeers.createdAt));
   return NextResponse.json({ peers: rows });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = apiHandler(async (req: Request) => {
   const s = await getAdminSession();
   if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  const body = await req.json();
-  const { name, baseUrl, token } = body ?? {};
+  const body = await readJsonBody(req);
+  const { name, baseUrl, token } = body;
   if (!name || !baseUrl) {
     return NextResponse.json(
       { error: "Thiếu name hoặc baseUrl" },
@@ -39,9 +40,10 @@ export async function POST(req: Request) {
       .returning();
     return NextResponse.json({ peer: row });
   } catch (e) {
+    console.error("[api] Không tạo được peer đồng bộ:", e);
     return NextResponse.json(
-      { error: `Không tạo được: ${e instanceof Error ? e.message : "lỗi"}` },
+      { error: `Không tạo được: ${errorMessage(e)}` },
       { status: 400 },
     );
   }
-}
+});

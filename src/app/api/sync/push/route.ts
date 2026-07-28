@@ -3,11 +3,12 @@ import { db } from "@/db";
 import { syncPeers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { logSync, mergeSyncXml } from "@/lib/sync";
+import { apiHandler, errorMessage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 // Peer gửi XML tới đây để ĐẨY dữ liệu vào máy chủ hiện tại.
-export async function POST(req: Request) {
+export const POST = apiHandler(async (req: Request) => {
   const token = req.headers.get("x-sync-token") || "";
   if (!token) {
     return NextResponse.json(
@@ -40,9 +41,10 @@ export async function POST(req: Request) {
       `Nhận từ ${peer.name}: ${report.inserted.courses + report.inserted.students + report.inserted.sessions} mới, ${report.updated.courses + report.updated.students + report.updated.sessions} cập nhật, ${report.skipped.courses + report.skipped.students + report.skipped.sessions} bỏ qua`,
       peer.id,
     );
-    return NextResponse.json({ ok: true, report });
+    return NextResponse.json({ ok: report.errors.length === 0, report });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "lỗi";
+    const msg = errorMessage(e);
+    console.error("[api] Merge XML từ peer thất bại:", e);
     await logSync(
       "push",
       "error",
@@ -52,4 +54,4 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ error: msg }, { status: 500 });
   }
-}
+});

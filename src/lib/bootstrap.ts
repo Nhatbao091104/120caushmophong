@@ -10,8 +10,10 @@ export async function bootstrapSchema(): Promise<void> {
         sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'scenarios'`,
       );
       if (r.rows.length > 0) return;
-    } catch {
-      /* continue to bootstrap */
+    } catch (e) {
+      // Không truy vấn được catalog (thường là mất kết nối DB) — ghi log rồi thử
+      // chạy lại bootstrap; nếu DB vẫn hỏng, lỗi sẽ nổi lên từ runBootstrap().
+      console.error("[bootstrap] Không kiểm tra được bảng 'scenarios':", e);
     }
     didBootstrap = false;
   }
@@ -86,8 +88,13 @@ async function runBootstrap() {
     if (cols.rows.length > 0 && !cols.rows.some((c) => c.column_name === "parts")) {
       await db.execute(sql`DROP TABLE scenarios`);
     }
-  } catch {
-    /* bảng chưa tồn tại — CREATE TABLE bên dưới sẽ tạo mới */
+  } catch (e) {
+    // Bảng chưa tồn tại thì CREATE TABLE bên dưới sẽ tạo mới, nhưng mọi lỗi khác
+    // (mất kết nối, thiếu quyền DROP) cần hiện ra thay vì bị nuốt.
+    console.error(
+      "[bootstrap] Không kiểm tra/xóa được bảng 'scenarios' phiên bản cũ:",
+      e,
+    );
   }
 
   await db.execute(sql`

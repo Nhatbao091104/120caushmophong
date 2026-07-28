@@ -514,6 +514,8 @@ function normalizeToArray(x: unknown): unknown[] {
 
 // -------------------- LOG --------------------
 
+// Ghi nhật ký đồng bộ. Hàm này được gọi cả trong khối catch, nên một lỗi khi
+// ghi log không được phép che mất lỗi gốc — chỉ ghi ra console và đi tiếp.
 export async function logSync(
   direction: "push" | "pull" | "export" | "import",
   status: "success" | "error",
@@ -521,15 +523,22 @@ export async function logSync(
   message?: string,
   peerId?: number | null,
 ) {
-  await db.insert(syncLogs).values({
-    peerId: peerId ?? null,
-    direction,
-    status,
-    courses: counts.courses,
-    students: counts.students,
-    sessions: counts.sessions,
-    message: message ?? null,
-  });
+  try {
+    await db.insert(syncLogs).values({
+      peerId: peerId ?? null,
+      direction,
+      status,
+      courses: counts.courses,
+      students: counts.students,
+      sessions: counts.sessions,
+      message: message ?? null,
+    });
+  } catch (e) {
+    console.error(
+      `[sync] Không ghi được nhật ký đồng bộ (${direction}/${status}: ${message ?? ""}):`,
+      e,
+    );
+  }
 }
 
 // -------------------- PEER SYNC --------------------
@@ -590,6 +599,7 @@ export async function runPeerSync(peerId: number): Promise<PeerSyncResult> {
     result.push = { ok: true, counts };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "lỗi";
+    console.error(`[sync] Push tới peer ${peer.name} thất bại:`, e);
     await logSync("push", "error", emptyCounts(), msg, peer.id);
     result.push = { ok: false, counts: emptyCounts(), message: msg };
   }
@@ -622,9 +632,19 @@ export async function runPeerSync(peerId: number): Promise<PeerSyncResult> {
       `Từ ${peer.name}: nhận ${report.counts.courses}C/${report.counts.students}S/${report.counts.sessions}E; mới ${report.inserted.courses}/${report.inserted.students}/${report.inserted.sessions}; cập nhật ${report.updated.courses}/${report.updated.students}/${report.updated.sessions}`,
       peer.id,
     );
-    result.pull = { ok: report.errors.length === 0, counts: report.counts, report };
+    result.pull = {
+      ok: report.errors.length === 0,
+      counts: report.counts,
+      report,
+      // Kèm lý do khi merge có bản ghi lỗi, tránh báo "✕" mà không rõ nguyên nhân.
+      message:
+        report.errors.length > 0
+          ? report.errors.slice(0, 5).join("; ")
+          : undefined,
+    };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "lỗi";
+    console.error(`[sync] Pull từ peer ${peer.name} thất bại:`, e);
     await logSync("pull", "error", emptyCounts(), msg, peer.id);
     result.pull = { ok: false, counts: emptyCounts(), message: msg };
   }

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { requestJson } from "@/lib/http";
 
 type Course = {
   id: number;
@@ -36,13 +37,11 @@ export default function CoursesClient({
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/admin/courses", {
+      await requestJson("/api/admin/courses", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Không tạo được");
       setShowCreate(false);
       setForm({
         code: "",
@@ -59,11 +58,19 @@ export default function CoursesClient({
   }
 
   async function toggleLock(c: Course) {
-    await fetch(`/api/admin/courses/${c.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ isLocked: !c.isLocked }),
-    });
+    setError(null);
+    try {
+      await requestJson(`/api/admin/courses/${c.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ isLocked: !c.isLocked }),
+      });
+    } catch (err) {
+      setError(
+        `Không đổi được trạng thái khóa "${c.code}": ${err instanceof Error ? err.message : "lỗi"}`,
+      );
+      return;
+    }
     router.refresh();
   }
 
@@ -74,7 +81,15 @@ export default function CoursesClient({
       )
     )
       return;
-    await fetch(`/api/admin/courses/${c.id}`, { method: "DELETE" });
+    setError(null);
+    try {
+      await requestJson(`/api/admin/courses/${c.id}`, { method: "DELETE" });
+    } catch (err) {
+      setError(
+        `Không xóa được khóa "${c.code}": ${err instanceof Error ? err.message : "lỗi"}`,
+      );
+      return;
+    }
     router.refresh();
   }
 

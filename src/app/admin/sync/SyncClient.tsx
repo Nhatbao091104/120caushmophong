@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { requestJson } from "@/lib/http";
 
 type Peer = {
   id: number;
@@ -55,13 +56,11 @@ export default function SyncClient({
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/admin/sync/peers", {
+      await requestJson("/api/admin/sync/peers", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(pf),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Không tạo được");
       setPf({ name: "", baseUrl: "", token: "" });
       router.refresh();
     } catch (err) {
@@ -72,16 +71,32 @@ export default function SyncClient({
   }
 
   async function togglePeer(p: Peer) {
-    await fetch(`/api/admin/sync/peers/${p.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: !p.enabled }),
-    });
+    setError(null);
+    try {
+      await requestJson(`/api/admin/sync/peers/${p.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: !p.enabled }),
+      });
+    } catch (e) {
+      setError(
+        `Không đổi được trạng thái peer "${p.name}": ${e instanceof Error ? e.message : "lỗi"}`,
+      );
+      return;
+    }
     router.refresh();
   }
   async function removePeer(p: Peer) {
     if (!confirm(`Xóa peer "${p.name}"?`)) return;
-    await fetch(`/api/admin/sync/peers/${p.id}`, { method: "DELETE" });
+    setError(null);
+    try {
+      await requestJson(`/api/admin/sync/peers/${p.id}`, { method: "DELETE" });
+    } catch (e) {
+      setError(
+        `Không xóa được peer "${p.name}": ${e instanceof Error ? e.message : "lỗi"}`,
+      );
+      return;
+    }
     router.refresh();
   }
   async function runSync(p: Peer) {
@@ -89,23 +104,28 @@ export default function SyncClient({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/admin/sync/peers/${p.id}/run`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      const r = data.result as {
-        push: { ok: boolean; counts: SyncReport["counts"]; message?: string };
-        pull: {
-          ok: boolean;
-          counts: SyncReport["counts"];
-          message?: string;
+      const data = await requestJson<{
+        ok: boolean;
+        result: {
+          push: { ok: boolean; counts: SyncReport["counts"]; message?: string };
+          pull: {
+            ok: boolean;
+            counts: SyncReport["counts"];
+            message?: string;
+          };
         };
-      };
+      }>(`/api/admin/sync/peers/${p.id}/run`, { method: "POST" });
+      const r = data.result;
       const summary = [
         `PUSH: ${r.push.ok ? "✓" : "✕"} ${r.push.counts.courses}C/${r.push.counts.students}S/${r.push.counts.sessions}E${r.push.message ? ` (${r.push.message})` : ""}`,
         `PULL: ${r.pull.ok ? "✓" : "✕"} ${r.pull.counts.courses}C/${r.pull.counts.students}S/${r.pull.counts.sessions}E${r.pull.message ? ` (${r.pull.message})` : ""}`,
       ].join("\n");
-      setNotice(`Đồng bộ với ${p.name} hoàn tất:\n${summary}`);
+      // Push/pull thất bại vẫn trả về HTTP 200 — báo lỗi thay vì "hoàn tất".
+      if (data.ok) {
+        setNotice(`Đồng bộ với ${p.name} hoàn tất:\n${summary}`);
+      } else {
+        setError(`Đồng bộ với ${p.name} không trọn vẹn:\n${summary}`);
+      }
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Lỗi");
@@ -131,14 +151,20 @@ export default function SyncClient({
     setNotice(null);
     setImportReport(null);
     try {
-      const res = await fetch("/api/admin/sync/import", {
-        method: "POST",
-        headers: { "content-type": "application/xml" },
-        body: importXml,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Import lỗi");
-      setImportReport(data.report as SyncReport);
+      const data = await requestJson<{ ok: boolean; report: SyncReport }>(
+        "/api/admin/sync/import",
+        {
+          method: "POST",
+          headers: { "content-type": "application/xml" },
+          body: importXml,
+        },
+      );
+      setImportReport(data.report);
+      if (!data.ok) {
+        setError(
+          `Import hoàn tất nhưng có bản ghi lỗi:\n${data.report.errors.slice(0, 10).join("\n")}`,
+        );
+      }
       setImportXml("");
       router.refresh();
     } catch (e) {

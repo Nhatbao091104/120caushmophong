@@ -5,6 +5,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { getAdminSession } from "@/lib/auth";
 import { generateSbd, parseStudentsXml } from "@/lib/xml-import";
 import { parseCccdQr } from "@/lib/cccd";
+import { apiHandler, errorMessage, readJsonBody } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +19,10 @@ async function nextSbdIndex(courseId: number, courseCode: string) {
   return { idx, sbd: generateSbd(courseCode, idx) };
 }
 
-export async function GET(
+export const GET = apiHandler(async (
   _req: Request,
   ctx: { params: Promise<{ id: string }> },
-) {
+) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -35,16 +36,16 @@ export async function GET(
     .where(and(eq(students.courseId, cid), isNull(students.deletedAt)))
     .orderBy(asc(students.sbd));
   return NextResponse.json({ students: list });
-}
+});
 
 // POST: thêm học viên. Hỗ trợ 3 chế độ:
 // - action=manual  → nhận đầy đủ trường
 // - action=cccd    → nhận raw QR CCCD → tự parse
 // - action=xml     → nhận nội dung XML → import hàng loạt
-export async function POST(
+export const POST = apiHandler(async (
   req: Request,
   ctx: { params: Promise<{ id: string }> },
-) {
+) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -63,7 +64,7 @@ export async function POST(
       { status: 400 },
     );
 
-  const body = await req.json();
+  const body = await readJsonBody(req);
   const action = String(body.action ?? "manual");
 
   if (action === "xml") {
@@ -85,6 +86,7 @@ export async function POST(
     let currentIdx = existing.length;
     const inserted: { sbd: string; fullName: string }[] = [];
     const skipped: string[] = [];
+    const failed: string[] = [];
 
     for (const s of parsed.students) {
       if (existSet.has(s.idNumber)) {
@@ -100,30 +102,38 @@ export async function POST(
       }
       usedSbd.add(sbd);
       existSet.add(s.idNumber);
-      const [row] = await db
-        .insert(students)
-        .values({
-          courseId: cid,
-          courseSyncKey: course.syncKey,
-          sbd,
-          fullName: s.fullName,
-          dob: s.dob,
-          gender: s.gender ?? null,
-          idNumber: s.idNumber,
-          licenseClass: s.licenseClass,
-          phone: s.phone ?? null,
-          address: s.address ?? null,
-          source: "xml",
-        })
-        .returning();
-      inserted.push({ sbd: row.sbd, fullName: row.fullName });
+      // Một dòng hỏng không được làm hỏng cả lô import: ghi lại lỗi và báo
+      // về client cùng danh sách đã thêm được.
+      try {
+        const [row] = await db
+          .insert(students)
+          .values({
+            courseId: cid,
+            courseSyncKey: course.syncKey,
+            sbd,
+            fullName: s.fullName,
+            dob: s.dob,
+            gender: s.gender ?? null,
+            idNumber: s.idNumber,
+            licenseClass: s.licenseClass,
+            phone: s.phone ?? null,
+            address: s.address ?? null,
+            source: "xml",
+          })
+          .returning();
+        inserted.push({ sbd: row.sbd, fullName: row.fullName });
+      } catch (e) {
+        console.error(`[api] Không thêm được học viên từ XML (SBD ${sbd}):`, e);
+        failed.push(`${s.fullName} (CCCD ${s.idNumber}): ${errorMessage(e)}`);
+      }
     }
 
     return NextResponse.json({
-      ok: true,
+      ok: failed.length === 0,
       insertedCount: inserted.length,
       inserted,
       skipped,
+      failed,
       warnings: parsed.errors,
     });
   }
@@ -176,7 +186,7 @@ export async function POST(
 
   // manual
   const { fullName, dob, idNumber, licenseClass, gender, phone, address } =
-    body ?? {};
+    body;
   if (!fullName || !dob || !idNumber || !licenseClass) {
     return NextResponse.json(
       { error: "Thiếu trường bắt buộc" },
@@ -221,4 +231,4 @@ export async function POST(
     })
     .returning();
   return NextResponse.json({ ok: true, student: row });
-}
+});

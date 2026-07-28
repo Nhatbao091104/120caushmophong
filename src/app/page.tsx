@@ -48,6 +48,7 @@ export default async function Home() {
       students: Number(stRow.n),
     };
   } catch (e) {
+    console.error("[home] Không đọc được thống kê từ cơ sở dữ liệu:", e);
     dbError = e instanceof Error ? e.message : String(e);
   }
 

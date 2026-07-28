@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { requestJson } from "@/lib/http";
 
 type CourseOpt = { code: string; name: string; licenseClass: string };
 
@@ -21,13 +22,11 @@ export default function SbdForm({ courses }: { courses: CourseOpt[] }) {
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/exam/start", {
+      const data = await requestJson<{ sessionId: number }>("/api/exam/start", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ courseCode, sbd, idNumber }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Không thể vào thi");
       router.push(`/exam/${data.sessionId}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Đã xảy ra lỗi");
