@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import CccdScanner from "./CccdScanner";
+import { requestJson } from "@/lib/http";
 
 type Student = {
   id: number;
@@ -61,13 +62,14 @@ export default function CourseDetailClient({
     setNotice(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/courses/${course.id}/students`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "manual", ...manual }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Không thêm được");
+      const data = await requestJson<{ student: Student }>(
+        `/api/admin/courses/${course.id}/students`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "manual", ...manual }),
+        },
+      );
       setNotice(`Đã thêm học viên ${data.student.fullName} — SBD ${data.student.sbd}`);
       setManual({
         fullName: "",
@@ -115,17 +117,35 @@ export default function CourseDetailClient({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "xml", xml: xmlText }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      const text = await res.text();
+      let data: {
+        error?: string;
+        detail?: string[];
+        insertedCount?: number;
+        skipped?: string[];
+        failed?: string[];
+        warnings?: string[];
+      } | null = null;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+      if (!res.ok || data === null) {
         setError(
-          `${data.error ?? "Lỗi"}${
-            data.detail ? "\n" + (data.detail as string[]).join("\n") : ""
+          `${data?.error ?? `Máy chủ báo lỗi HTTP ${res.status}.`}${
+            data?.detail ? "\n" + data.detail.join("\n") : ""
           }`,
         );
         return;
       }
+      // Những dòng không thêm được phải hiện ra, không chỉ đếm số dòng thành công.
+      const failed = data.failed ?? [];
+      if (failed.length > 0) {
+        setError(`Một số học viên không thêm được:\n${failed.join("\n")}`);
+      }
       setUploadResult({
-        insertedCount: data.insertedCount,
+        insertedCount: data.insertedCount ?? 0,
         skipped: data.skipped ?? [],
         warnings: data.warnings ?? [],
       });
@@ -151,17 +171,18 @@ export default function CourseDetailClient({
     setNotice(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/courses/${course.id}/students`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          action: "cccd",
-          qr: raw,
-          licenseClass: cccdLicense,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Lỗi");
+      const data = await requestJson<{ student: Student }>(
+        `/api/admin/courses/${course.id}/students`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "cccd",
+            qr: raw,
+            licenseClass: cccdLicense,
+          }),
+        },
+      );
       setNotice(
         `Đã tạo học viên ${data.student.fullName} (CCCD ${data.student.idNumber}) — SBD ${data.student.sbd}`,
       );
@@ -176,25 +197,28 @@ export default function CourseDetailClient({
 
   async function removeStudent(s: Student) {
     if (!confirm(`Xóa học viên ${s.fullName} (SBD ${s.sbd})? Toàn bộ phiên thi của học viên này cũng sẽ bị xóa.`)) return;
-    await fetch(`/api/admin/courses/${course.id}/students/${s.id}`, {
-      method: "DELETE",
-    });
+    setError(null);
+    try {
+      await requestJson(`/api/admin/courses/${course.id}/students/${s.id}`, {
+        method: "DELETE",
+      });
+    } catch (err) {
+      setError(
+        `Không xóa được học viên ${s.fullName}: ${err instanceof Error ? err.message : "lỗi"}`,
+      );
+      return;
+    }
     router.refresh();
   }
 
   async function toggleRetake(s: Student, approve: boolean) {
     setError(null);
     try {
-      const res = await fetch(
-        `/api/admin/courses/${course.id}/students/${s.id}`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ retakeApproved: approve }),
-        },
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Không cập nhật được");
+      await requestJson(`/api/admin/courses/${course.id}/students/${s.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retakeApproved: approve }),
+      });
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi");

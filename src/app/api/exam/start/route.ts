@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { ensureSeed } from "@/lib/seed";
 import { SCENARIOS_PER_EXAM, PARTS_PER_SCENARIO, MAX_TOTAL_SCORE } from "@/lib/scoring";
+import { apiHandler, readJsonBody } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +19,10 @@ function genCode() {
   return `MP-${t}-${r}`;
 }
 
-export async function POST(req: Request) {
+export const POST = apiHandler(async (req: Request) => {
   await ensureSeed();
-  const body = await req.json();
-  const { courseCode, sbd, idNumber } = body ?? {};
+  const body = await readJsonBody(req);
+  const { courseCode, sbd, idNumber } = body;
   if (!courseCode || !sbd) {
     return NextResponse.json(
       { error: "Vui lòng nhập mã khóa học và số báo danh." },
@@ -149,4 +150,4 @@ export async function POST(req: Request) {
     code: session.code,
     studentName: student.fullName,
   });
-}
+});

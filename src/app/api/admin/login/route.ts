@@ -4,12 +4,13 @@ import { admins } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createSessionToken, setAdminCookie, verifyPassword } from "@/lib/auth";
 import { ensureSeed } from "@/lib/seed";
+import { apiHandler, readJsonBody } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request) {
+export const POST = apiHandler(async (req: Request) => {
   await ensureSeed();
-  const { username, password } = await req.json();
+  const { username, password } = await readJsonBody(req);
   if (!username || !password) {
     return NextResponse.json(
       { error: "Nhập tài khoản và mật khẩu" },
@@ -29,4 +30,4 @@ export async function POST(req: Request) {
   const token = createSessionToken(admin.id, admin.username);
   await setAdminCookie(token);
   return NextResponse.json({ ok: true, id: admin.id, username: admin.username });
-}
+});

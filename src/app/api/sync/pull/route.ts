@@ -3,13 +3,14 @@ import { db } from "@/db";
 import { syncPeers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { buildSyncXml, logSync } from "@/lib/sync";
+import { apiHandler, errorMessage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 // Đầu này được peer khác gọi tới để KÉO dữ liệu từ máy chủ hiện tại.
 // Header bắt buộc: X-Sync-Token: <shared secret>
 // Query: ?since=<ISO> để lấy delta.
-export async function GET(req: Request) {
+export const GET = apiHandler(async (req: Request) => {
   const token = req.headers.get("x-sync-token") || "";
   if (!token) {
     return NextResponse.json(
@@ -53,7 +54,8 @@ export async function GET(req: Request) {
       },
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "lỗi";
+    const msg = errorMessage(e);
+    console.error("[api] Tạo gói XML cho peer thất bại:", e);
     await logSync(
       "pull",
       "error",
@@ -63,4 +65,4 @@ export async function GET(req: Request) {
     );
     return NextResponse.json({ error: msg }, { status: 500 });
   }
-}
+});

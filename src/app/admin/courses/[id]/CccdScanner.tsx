@@ -18,7 +18,9 @@ export default function CccdScanner({
       if (scannerRef.current) {
         scannerRef.current
           .stop()
-          .catch(() => {})
+          .catch((e) => {
+            console.warn("[cccd] Không dừng được camera khi rời trang:", e);
+          })
           .finally(() => {
             scannerRef.current?.clear();
             scannerRef.current = null;
@@ -46,11 +48,18 @@ export default function CccdScanner({
           // Đọc thành công
           scannerRef.current
             ?.stop()
-            .then(() => {
+            .catch((e) => {
+              // Không dừng được camera thì vẫn phải dùng kết quả vừa quét được,
+              // nhưng phải báo cho người dùng biết camera còn đang bật.
+              console.error("[cccd] Không dừng được camera sau khi quét:", e);
+              setError(
+                `Không tắt được camera: ${e instanceof Error ? e.message : "lỗi không rõ"}`,
+              );
+            })
+            .finally(() => {
               setRunning(false);
               onResult(decoded);
-            })
-            .catch(() => {});
+            });
         },
         () => {
           /* mỗi frame không có kết quả, bỏ qua */
@@ -73,8 +82,11 @@ export default function CccdScanner({
         await scannerRef.current.stop();
         scannerRef.current.clear();
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      console.error("[cccd] Không dừng được camera:", e);
+      setError(
+        `Không tắt được camera: ${e instanceof Error ? e.message : "lỗi không rõ"}`,
+      );
     }
     setRunning(false);
   }

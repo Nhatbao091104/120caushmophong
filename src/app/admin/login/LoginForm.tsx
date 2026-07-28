@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { requestJson } from "@/lib/http";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -18,14 +19,11 @@ export default function LoginForm() {
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/login", {
+      await requestJson("/api/admin/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ username: username.trim(), password }),
       });
-      const data = await res.json();
-      if (!res.ok)
-        throw new Error(data.error || "Sai tài khoản hoặc mật khẩu");
       router.push("/admin");
       router.refresh();
     } catch (err: unknown) {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { requestJson } from "@/lib/http";
 
 type ScenarioPart = {
   key: string;
@@ -47,6 +48,7 @@ export default function ExamRunner({
     scenarios.map((s) => s.parts.map(() => null)),
   );
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const currentPhaseRef = useRef<Phase>("intro");
   const scenario = scenarios[idx];
@@ -60,8 +62,9 @@ export default function ExamRunner({
     const v = videoRef.current;
     if (v) {
       v.currentTime = 0;
-      v.play().catch(() => {
-        /* autoplay có thể bị chặn - user cần bấm nút lại */
+      v.play().catch((e) => {
+        // Autoplay có thể bị trình duyệt chặn — user cần bấm nút lại.
+        console.warn("[exam] Không tự phát được video tình huống:", e);
       });
     }
   }, []);
@@ -74,7 +77,10 @@ export default function ExamRunner({
       v.pause();
       try {
         v.currentTime = 0;
-      } catch {}
+      } catch (e) {
+        // Video chưa nạp metadata thì không tua được — không chặn luồng thi.
+        console.warn("[exam] Không đặt lại được vị trí video:", e);
+      }
     }
   }, [idx]);
 
@@ -113,16 +119,18 @@ export default function ExamRunner({
 
   async function submitExam() {
     setSubmitting(true);
+    setSubmitError(null);
     try {
-      const res = await fetch(`/api/exam/${sessionId}/submit`, {
+      await requestJson(`/api/exam/${sessionId}/submit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ mcAnswers: answers }),
       });
-      if (!res.ok) throw new Error("Lỗi nộp bài");
       router.push(`/exam/${sessionId}/result`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Có lỗi");
+      // Giữ nguyên bài làm và hiển thị lý do từ máy chủ để thí sinh nộp lại.
+      const msg = err instanceof Error ? err.message : "Có lỗi khi nộp bài";
+      setSubmitError(msg);
       setSubmitting(false);
     }
   }
@@ -147,6 +155,17 @@ export default function ExamRunner({
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-6">
+        {submitError && (
+          <div
+            role="alert"
+            className="mb-4 whitespace-pre-line rounded border border-red-400 bg-red-500/15 px-4 py-3 text-sm text-red-100"
+          >
+            Không nộp được bài: {submitError}
+            <div className="text-red-200/80">
+              Bài làm vẫn được giữ nguyên, vui lòng bấm nộp lại.
+            </div>
+          </div>
+        )}
         {phase === "review" ? (
           <ReviewPanel
             scenarios={scenarios}

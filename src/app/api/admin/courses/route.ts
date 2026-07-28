@@ -3,10 +3,11 @@ import { db } from "@/db";
 import { courses } from "@/db/schema";
 import { desc, isNull } from "drizzle-orm";
 import { getAdminSession } from "@/lib/auth";
+import { apiHandler, errorMessage, readJsonBody } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export const GET = apiHandler(async () => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -16,14 +17,14 @@ export async function GET() {
     .where(isNull(courses.deletedAt))
     .orderBy(desc(courses.createdAt));
   return NextResponse.json({ courses: list });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = apiHandler(async (req: Request) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  const body = await req.json();
-  const { code, name, licenseClass, examDate } = body ?? {};
+  const body = await readJsonBody(req);
+  const { code, name, licenseClass, examDate } = body;
   if (!code || !name) {
     return NextResponse.json(
       { error: "Thiếu mã khóa hoặc tên khóa" },
@@ -49,11 +50,12 @@ export async function POST(req: Request) {
       .returning();
     return NextResponse.json({ course: row });
   } catch (e) {
+    console.error("[api] Không thể tạo khóa học:", e);
     return NextResponse.json(
       {
-        error: `Không thể tạo khóa: ${e instanceof Error ? e.message : "lỗi"}. Có thể mã khóa đã tồn tại.`,
+        error: `Không thể tạo khóa: ${errorMessage(e)}. Có thể mã khóa đã tồn tại.`,
       },
       { status: 400 },
     );
   }
-}
+});

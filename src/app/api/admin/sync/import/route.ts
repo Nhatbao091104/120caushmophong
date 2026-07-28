@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { logSync, mergeSyncXml } from "@/lib/sync";
+import { ApiError, apiHandler, errorMessage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 // Nhận XML (dạng text hoặc multipart/form-data với field 'file')
-export async function POST(req: Request) {
+export const POST = apiHandler(async (req: Request) => {
   const session = await getAdminSession();
   if (!session)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
@@ -20,8 +21,13 @@ export async function POST(req: Request) {
       xml = String(form.get("xml"));
     }
   } else if (ct.includes("application/json")) {
-    const body = await req.json();
-    xml = String(body.xml ?? "");
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw new ApiError(400, "Nội dung JSON của yêu cầu không hợp lệ.");
+    }
+    xml = String((body as { xml?: unknown })?.xml ?? "");
   } else {
     xml = await req.text();
   }
@@ -36,9 +42,11 @@ export async function POST(req: Request) {
       report.counts,
       `Admin import: mới ${report.inserted.courses}/${report.inserted.students}/${report.inserted.sessions}, cập nhật ${report.updated.courses}/${report.updated.students}/${report.updated.sessions}`,
     );
-    return NextResponse.json({ ok: true, report });
+    // ok=false nếu có bản ghi lỗi — client hiển thị cảnh báo thay vì báo thành công.
+    return NextResponse.json({ ok: report.errors.length === 0, report });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "lỗi";
+    const msg = errorMessage(e);
+    console.error("[api] Import XML thất bại:", e);
     await logSync(
       "import",
       "error",
@@ -47,4 +55,4 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ error: msg }, { status: 500 });
   }
-}
+});
