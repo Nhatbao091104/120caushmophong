@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { examSessions, scenarios, students } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { PASS_SCORE } from "@/lib/scoring";
+import { canAccessExamSession } from "@/lib/auth";
 import PrintButton from "@/components/PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export default async function ResultPage({
   const { sessionId } = await params;
   const id = Number(sessionId);
   if (!Number.isFinite(id)) notFound();
+  // Phiếu điểm chứa CCCD/ngày sinh — chỉ chủ phiên thi hoặc admin được xem.
+  if (!(await canAccessExamSession(id))) notFound();
   const [session] = await db
     .select()
     .from(examSessions)

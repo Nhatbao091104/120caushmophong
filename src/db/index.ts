@@ -26,11 +26,17 @@ const globalForDb = globalThis as typeof globalThis & {
   __pgPool?: Pool;
 };
 
+// Mặc định vẫn xác thực chứng chỉ máy chủ; chỉ bỏ qua khi người vận hành chủ
+// động đặt DATABASE_SSL_INSECURE=1 (ví dụ database nội bộ dùng chứng chỉ tự ký).
+const allowInsecureSsl = process.env.DATABASE_SSL_INSECURE === "1";
+
 const pool =
   globalForDb.__pgPool ??
   new Pool({
     connectionString,
-    ssl: needsExplicitSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: needsExplicitSsl
+      ? { rejectUnauthorized: !allowInsecureSsl }
+      : undefined,
     max: process.env.VERCEL === "1" ? 3 : 10,
   });
 

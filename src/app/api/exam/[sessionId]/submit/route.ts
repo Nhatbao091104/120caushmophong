@@ -5,8 +5,31 @@ import { eq, inArray } from "drizzle-orm";
 import {
   PASS_SCORE,
   MAX_TOTAL_SCORE,
+  PARTS_PER_SCENARIO,
   scoreScenario,
 } from "@/lib/scoring";
+import { canAccessExamSession } from "@/lib/auth";
+
+// Chỉ nhận mảng 2 chiều các chỉ số đáp án (hoặc null khi bỏ trống).
+function parseMcAnswers(input: unknown): (number | null)[][] | null {
+  if (!Array.isArray(input)) return null;
+  const rows: (number | null)[][] = [];
+  for (const row of input) {
+    if (!Array.isArray(row) || row.length > PARTS_PER_SCENARIO) return null;
+    const parsed: (number | null)[] = [];
+    for (const v of row) {
+      if (v === null || v === undefined) {
+        parsed.push(null);
+        continue;
+      }
+      if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 25)
+        return null;
+      parsed.push(v);
+    }
+    rows.push(parsed);
+  }
+  return rows;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +42,21 @@ export async function POST(
   if (!Number.isFinite(id)) {
     return NextResponse.json({ error: "sessionId không hợp lệ" }, { status: 400 });
   }
-  const body = await req.json();
+  if (!(await canAccessExamSession(id))) {
+    return NextResponse.json(
+      { error: "Không có quyền nộp bài cho phiên thi này" },
+      { status: 403 },
+    );
+  }
+  const body = await req.json().catch(() => null);
   // mcAnswers: mảng 10 tình huống, mỗi phần tử là mảng 4 đáp án (1 ý = 0,25đ)
-  const mcs: (number | null)[][] = body.mcAnswers ?? [];
+  const mcs = parseMcAnswers(body?.mcAnswers ?? []);
+  if (!mcs) {
+    return NextResponse.json(
+      { error: "Dữ liệu bài làm không hợp lệ" },
+      { status: 400 },
+    );
+  }
 
   const [session] = await db
     .select()

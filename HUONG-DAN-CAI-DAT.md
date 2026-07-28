@@ -81,10 +81,18 @@ Lệnh này đọc `DATABASE_URL` từ `.env` và đồng bộ schema (`src/db/s
 
 Vào: `/admin/login`
 
-- **Tài khoản:** `admin`
-- **Mật khẩu:** `123456`
+- **Tài khoản:** `admin` (đổi được bằng biến môi trường `ADMIN_USERNAME`)
+- **Mật khẩu:** lấy từ biến môi trường `ADMIN_INITIAL_PASSWORD` khi tài khoản admin
+  được tạo lần đầu. Nếu không đặt biến này, hệ thống sinh một mật khẩu ngẫu nhiên
+  và in ra log server đúng một lần — hãy xem log để lấy mật khẩu.
 
-⚠️ Nên đổi mật khẩu admin sau khi triển khai thật (Bảng `admins`, hoặc thêm màn đổi mật khẩu).
+⚠️ Không có mật khẩu mặc định cố định. Mật khẩu của tài khoản admin đã tồn tại sẽ
+không bao giờ bị seed đặt lại; nếu quên mật khẩu, hãy xóa/cập nhật bản ghi trong
+bảng `admins`.
+
+⚠️ Bắt buộc đặt `ADMIN_COOKIE_SECRET` (chuỗi ngẫu nhiên ≥ 16 ký tự) ở production —
+ứng dụng sẽ báo lỗi khi khởi động nếu thiếu, vì thiếu khóa này thì cookie phiên
+đăng nhập admin có thể bị giả mạo.
 
 ---
 

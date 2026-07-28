@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { syncPeers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getAdminSession } from "@/lib/auth";
+import { MIN_PEER_TOKEN_LENGTH } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,14 @@ export async function PATCH(
   if (typeof body.name === "string") set.name = body.name.trim();
   if (typeof body.baseUrl === "string")
     set.baseUrl = body.baseUrl.trim().replace(/\/$/, "");
-  if (typeof body.token === "string") set.token = body.token;
+  if (typeof body.token === "string") {
+    if (body.token.length < MIN_PEER_TOKEN_LENGTH)
+      return NextResponse.json(
+        { error: `Token đồng bộ phải dài ít nhất ${MIN_PEER_TOKEN_LENGTH} ký tự` },
+        { status: 400 },
+      );
+    set.token = body.token;
+  }
   if (typeof body.enabled === "boolean") set.enabled = body.enabled;
   const [row] = await db
     .update(syncPeers)

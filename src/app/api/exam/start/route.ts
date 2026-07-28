@@ -8,6 +8,7 @@ import {
 import { db } from "@/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { ensureSeed } from "@/lib/seed";
+import { setExamAccessCookie } from "@/lib/auth";
 import { SCENARIOS_PER_EXAM, PARTS_PER_SCENARIO, MAX_TOTAL_SCORE } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
@@ -84,6 +85,7 @@ export async function POST(req: Request) {
   // không tạo đề mới.
   const inProgress = existingSessions.find((s) => !s.completedAt);
   if (inProgress) {
+    await setExamAccessCookie(inProgress.id);
     return NextResponse.json({
       sessionId: inProgress.id,
       code: inProgress.code,
@@ -143,6 +145,8 @@ export async function POST(req: Request) {
       passed: null,
     })
     .returning();
+
+  await setExamAccessCookie(session.id);
 
   return NextResponse.json({
     sessionId: session.id,
