@@ -30,6 +30,9 @@ import { randomUUID } from "crypto";
 //   </examSessions>
 // </syncPackage>
 
+// Token peer là toàn bộ xác thực của /api/sync/* nên phải đủ dài để không dò được.
+export const MIN_PEER_TOKEN_LENGTH = 24;
+
 export type SyncCounts = {
   courses: number;
   students: number;

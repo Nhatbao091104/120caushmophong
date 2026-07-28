@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db } from "@/db";
 import { examSessions, scenarios, students } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import { canAccessExamSession } from "@/lib/auth";
 import ExamRunner from "./ExamRunner";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,8 @@ export default async function ExamPage({
   const { sessionId } = await params;
   const id = Number(sessionId);
   if (!Number.isFinite(id)) notFound();
+  // Chỉ học viên đang thi phiên này (hoặc quản trị viên) mới được xem.
+  if (!(await canAccessExamSession(id))) notFound();
 
   const [session] = await db
     .select()

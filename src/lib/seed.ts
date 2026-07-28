@@ -2,13 +2,22 @@ import { db } from "@/db";
 import { admins, courses, scenarios } from "@/db/schema";
 import { count, eq } from "drizzle-orm";
 import { buildScenarios } from "./scenarios-data";
-import { hashPassword, verifyPassword } from "./auth";
+import { hashPassword } from "./auth";
 import { bootstrapSchema } from "./bootstrap";
+import { randomBytes } from "crypto";
 
 const SCENARIOS_DATA_VERSION = 6;
-const ADMIN_USERNAME = "admin";
-const ADMIN_PASSWORD = "123456";
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 const ADMIN_FULLNAME = "Quản trị viên máy chủ";
+
+// Mật khẩu admin ban đầu lấy từ ADMIN_INITIAL_PASSWORD. Nếu không đặt thì sinh
+// ngẫu nhiên và in ra log một lần duy nhất — không dùng mật khẩu mặc định
+// cố định, và không bao giờ đặt lại mật khẩu của tài khoản đã tồn tại.
+function initialAdminPassword(): { password: string; generated: boolean } {
+  const fromEnv = process.env.ADMIN_INITIAL_PASSWORD;
+  if (fromEnv && fromEnv.length >= 8) return { password: fromEnv, generated: false };
+  return { password: randomBytes(12).toString("base64url"), generated: true };
+}
 
 let seededOnce = false;
 
@@ -47,27 +56,25 @@ export async function ensureSeed() {
     );
   }
 
-  // Bước 3: tài khoản admin — luôn đảm bảo admin/123456 đăng nhập được
+  // Bước 3: tài khoản admin — chỉ tạo khi chưa tồn tại
   const [existing] = await db
     .select()
     .from(admins)
     .where(eq(admins.username, ADMIN_USERNAME));
 
   if (!existing) {
-    // Chưa có admin nào → tạo mới
+    const { password, generated } = initialAdminPassword();
     await db.insert(admins).values({
       username: ADMIN_USERNAME,
-      passwordHash: hashPassword(ADMIN_PASSWORD),
+      passwordHash: hashPassword(password),
       fullName: ADMIN_FULLNAME,
     });
-    console.log(`[seed] Đã tạo tài khoản admin (${ADMIN_USERNAME})`);
-  } else if (!verifyPassword(ADMIN_PASSWORD, existing.passwordHash)) {
-    // Có admin nhưng password cũ (admin123) hoặc bất kỳ → đổi sang 123456
-    await db
-      .update(admins)
-      .set({ passwordHash: hashPassword(ADMIN_PASSWORD) })
-      .where(eq(admins.id, existing.id));
-    console.log(`[seed] Đã cập nhật mật khẩu admin → ${ADMIN_PASSWORD}`);
+    console.log(
+      `[seed] Đã tạo tài khoản admin (${ADMIN_USERNAME})` +
+        (generated
+          ? ` với mật khẩu ngẫu nhiên: ${password} — hãy đăng nhập và đổi ngay.`
+          : ` (mật khẩu lấy từ ADMIN_INITIAL_PASSWORD)`),
+    );
   }
 
   // Bước 4: khóa mẫu K01

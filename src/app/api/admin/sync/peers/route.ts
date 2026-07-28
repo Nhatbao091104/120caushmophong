@@ -4,6 +4,7 @@ import { syncPeers } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { getAdminSession } from "@/lib/auth";
+import { MIN_PEER_TOKEN_LENGTH } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,13 @@ export async function POST(req: Request) {
   if (!name || !baseUrl) {
     return NextResponse.json(
       { error: "Thiếu name hoặc baseUrl" },
+      { status: 400 },
+    );
+  }
+  // Token này là toàn bộ xác thực của /api/sync/* nên không cho đặt chuỗi ngắn.
+  if (token && String(token).length < MIN_PEER_TOKEN_LENGTH) {
+    return NextResponse.json(
+      { error: `Token đồng bộ phải dài ít nhất ${MIN_PEER_TOKEN_LENGTH} ký tự` },
       { status: 400 },
     );
   }
