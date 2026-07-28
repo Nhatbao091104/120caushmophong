@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { apiFetch, apiJson } from "@/lib/client-api";
 
 type Course = {
   id: number;
@@ -36,13 +37,11 @@ export default function CoursesClient({
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/admin/courses", {
+      await apiJson("/api/admin/courses", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(form),
+        json: form,
+        errorMessage: "Không tạo được",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Không tạo được");
       setShowCreate(false);
       setForm({
         code: "",
@@ -59,10 +58,9 @@ export default function CoursesClient({
   }
 
   async function toggleLock(c: Course) {
-    await fetch(`/api/admin/courses/${c.id}`, {
+    await apiFetch(`/api/admin/courses/${c.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ isLocked: !c.isLocked }),
+      json: { isLocked: !c.isLocked },
     });
     router.refresh();
   }
@@ -74,7 +72,7 @@ export default function CoursesClient({
       )
     )
       return;
-    await fetch(`/api/admin/courses/${c.id}`, { method: "DELETE" });
+    await apiFetch(`/api/admin/courses/${c.id}`, { method: "DELETE" });
     router.refresh();
   }
 

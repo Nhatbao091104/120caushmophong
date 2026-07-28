@@ -3,13 +3,13 @@ import { db } from "@/db";
 import { syncPeers } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
-import { getAdminSession } from "@/lib/auth";
+import { errorMessage, jsonError, requireAdmin } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const s = await getAdminSession();
-  if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const s = await requireAdmin();
+  if (s instanceof NextResponse) return s;
   const rows = await db
     .select()
     .from(syncPeers)
@@ -18,15 +18,12 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const s = await getAdminSession();
-  if (!s) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const s = await requireAdmin();
+  if (s instanceof NextResponse) return s;
   const body = await req.json();
   const { name, baseUrl, token } = body ?? {};
   if (!name || !baseUrl) {
-    return NextResponse.json(
-      { error: "Thiếu name hoặc baseUrl" },
-      { status: 400 },
-    );
+    return jsonError("Thiếu name hoặc baseUrl", 400);
   }
   try {
     const [row] = await db
@@ -39,9 +36,6 @@ export async function POST(req: Request) {
       .returning();
     return NextResponse.json({ peer: row });
   } catch (e) {
-    return NextResponse.json(
-      { error: `Không tạo được: ${e instanceof Error ? e.message : "lỗi"}` },
-      { status: 400 },
-    );
+    return jsonError(`Không tạo được: ${errorMessage(e)}`, 400);
   }
 }

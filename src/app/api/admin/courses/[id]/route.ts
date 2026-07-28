@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { courses } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getAdminSession } from "@/lib/auth";
+import { jsonError, parseId, parseLicenseClass, requireAdmin } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -10,26 +10,22 @@ export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
-  if (!session)
-    return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const session = await requireAdmin();
+  if (session instanceof NextResponse) return session;
   const { id } = await ctx.params;
-  const sid = Number(id);
-  if (!Number.isFinite(sid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const sid = parseId(id);
+  if (sid instanceof NextResponse) return sid;
   const body = await req.json();
   const set: Record<string, unknown> = {};
   if (typeof body.isLocked === "boolean") set.isLocked = body.isLocked;
   if (typeof body.name === "string") set.name = body.name.trim();
   if (typeof body.examDate === "string") set.examDate = body.examDate;
   if (typeof body.licenseClass === "string") {
-    const cls = body.licenseClass.toUpperCase();
-    if (cls === "B" || cls === "B1") set.licenseClass = cls;
+    const cls = parseLicenseClass(body.licenseClass);
+    if (cls) set.licenseClass = cls;
   }
   if (Object.keys(set).length === 0)
-    return NextResponse.json({ error: "Không có gì để cập nhật" }, {
-      status: 400,
-    });
+    return jsonError("Không có gì để cập nhật", 400);
   set.updatedAt = new Date();
   const [row] = await db
     .update(courses)
@@ -43,13 +39,11 @@ export async function DELETE(
   _req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
-  if (!session)
-    return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const session = await requireAdmin();
+  if (session instanceof NextResponse) return session;
   const { id } = await ctx.params;
-  const sid = Number(id);
-  if (!Number.isFinite(sid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const sid = parseId(id);
+  if (sid instanceof NextResponse) return sid;
   // Soft delete để đồng bộ được về các peer
   const now = new Date();
   await db

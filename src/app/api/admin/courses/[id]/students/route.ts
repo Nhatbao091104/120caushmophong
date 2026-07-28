@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { courses, students } from "@/db/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { getAdminSession } from "@/lib/auth";
 import { generateSbd, parseStudentsXml } from "@/lib/xml-import";
 import { parseCccdQr } from "@/lib/cccd";
+import { jsonError, parseId, parseLicenseClass, requireAdmin } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +22,11 @@ export async function GET(
   _req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
-  if (!session)
-    return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const session = await requireAdmin();
+  if (session instanceof NextResponse) return session;
   const { id } = await ctx.params;
-  const cid = Number(id);
-  if (!Number.isFinite(cid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const cid = parseId(id);
+  if (cid instanceof NextResponse) return cid;
   const list = await db
     .select()
     .from(students)
@@ -45,23 +43,16 @@ export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
-  if (!session)
-    return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const session = await requireAdmin();
+  if (session instanceof NextResponse) return session;
   const { id } = await ctx.params;
-  const cid = Number(id);
-  if (!Number.isFinite(cid))
-    return NextResponse.json({ error: "id sai" }, { status: 400 });
+  const cid = parseId(id);
+  if (cid instanceof NextResponse) return cid;
   const [course] = await db.select().from(courses).where(eq(courses.id, cid));
   if (!course)
-    return NextResponse.json({ error: "Không tìm thấy khóa" }, {
-      status: 404,
-    });
+    return jsonError("Không tìm thấy khóa", 404);
   if (course.isLocked)
-    return NextResponse.json(
-      { error: "Khóa đã bị khóa, không thể thêm học viên." },
-      { status: 400 },
-    );
+    return jsonError("Khóa đã bị khóa, không thể thêm học viên.", 400);
 
   const body = await req.json();
   const action = String(body.action ?? "manual");
@@ -132,9 +123,7 @@ export async function POST(
     const raw = String(body.qr ?? "");
     const p = parseCccdQr(raw);
     if (!p.ok || !p.data) {
-      return NextResponse.json({ error: p.error ?? "QR không hợp lệ" }, {
-        status: 400,
-      });
+      return jsonError(p.error ?? "QR không hợp lệ", 400);
     }
     // Trùng CCCD?
     const [dup] = await db
@@ -147,13 +136,9 @@ export async function POST(
         ),
       );
     if (dup) {
-      return NextResponse.json(
-        { error: `Học viên đã tồn tại trong khóa (SBD: ${dup.sbd})` },
-        { status: 400 },
-      );
+      return jsonError(`Học viên đã tồn tại trong khóa (SBD: ${dup.sbd})`, 400);
     }
-    const licenseClass = String(body.licenseClass ?? course.licenseClass ?? "B").toUpperCase();
-    const cls = licenseClass === "B1" ? "B1" : "B";
+    const cls = parseLicenseClass(body.licenseClass ?? course.licenseClass) ?? "B";
     const { sbd } = await nextSbdIndex(cid, course.code);
     const [row] = await db
       .insert(students)
@@ -178,17 +163,11 @@ export async function POST(
   const { fullName, dob, idNumber, licenseClass, gender, phone, address } =
     body ?? {};
   if (!fullName || !dob || !idNumber || !licenseClass) {
-    return NextResponse.json(
-      { error: "Thiếu trường bắt buộc" },
-      { status: 400 },
-    );
+    return jsonError("Thiếu trường bắt buộc", 400);
   }
-  const cls = String(licenseClass).toUpperCase();
-  if (cls !== "B" && cls !== "B1")
-    return NextResponse.json(
-      { error: "Hạng chỉ được B hoặc B1" },
-      { status: 400 },
-    );
+  const cls = parseLicenseClass(licenseClass);
+  if (!cls)
+    return jsonError("Hạng chỉ được B hoặc B1", 400);
   const [dup] = await db
     .select()
     .from(students)
@@ -199,10 +178,7 @@ export async function POST(
       ),
     );
   if (dup)
-    return NextResponse.json(
-      { error: `Đã tồn tại học viên với CCCD này (SBD: ${dup.sbd})` },
-      { status: 400 },
-    );
+    return jsonError(`Đã tồn tại học viên với CCCD này (SBD: ${dup.sbd})`, 400);
   const { sbd } = await nextSbdIndex(cid, course.code);
   const [row] = await db
     .insert(students)

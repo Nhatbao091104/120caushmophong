@@ -1,34 +1,17 @@
 import { NextResponse } from "next/server";
-import { db } from "@/db";
-import { syncPeers } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import { logSync, mergeSyncXml } from "@/lib/sync";
+import { jsonError, logSyncError, requireSyncPeer } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 // Peer gửi XML tới đây để ĐẨY dữ liệu vào máy chủ hiện tại.
 export async function POST(req: Request) {
-  const token = req.headers.get("x-sync-token") || "";
-  if (!token) {
-    return NextResponse.json(
-      { error: "Thiếu header X-Sync-Token" },
-      { status: 401 },
-    );
-  }
-  const [peer] = await db
-    .select()
-    .from(syncPeers)
-    .where(eq(syncPeers.token, token));
-  if (!peer || !peer.enabled) {
-    return NextResponse.json(
-      { error: "Token không hợp lệ hoặc peer bị vô hiệu hóa" },
-      { status: 403 },
-    );
-  }
+  const peer = await requireSyncPeer(req);
+  if (peer instanceof NextResponse) return peer;
 
   const xml = await req.text();
   if (!xml || xml.trim().length === 0) {
-    return NextResponse.json({ error: "Body rỗng" }, { status: 400 });
+    return jsonError("Body rỗng", 400);
   }
 
   try {
@@ -42,14 +25,6 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ ok: true, report });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "lỗi";
-    await logSync(
-      "push",
-      "error",
-      { courses: 0, students: 0, sessions: 0 },
-      msg,
-      peer.id,
-    );
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return logSyncError("push", e, peer.id);
   }
 }

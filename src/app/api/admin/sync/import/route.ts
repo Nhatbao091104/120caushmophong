@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/auth";
 import { logSync, mergeSyncXml } from "@/lib/sync";
+import { jsonError, logSyncError, requireAdmin } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 // Nhận XML (dạng text hoặc multipart/form-data với field 'file')
 export async function POST(req: Request) {
-  const session = await getAdminSession();
-  if (!session)
-    return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+  const session = await requireAdmin();
+  if (session instanceof NextResponse) return session;
   const ct = req.headers.get("content-type") || "";
   let xml = "";
   if (ct.includes("multipart/form-data")) {
@@ -26,7 +25,7 @@ export async function POST(req: Request) {
     xml = await req.text();
   }
   if (!xml || xml.trim().length === 0) {
-    return NextResponse.json({ error: "File/XML rỗng" }, { status: 400 });
+    return jsonError("File/XML rỗng", 400);
   }
   try {
     const report = await mergeSyncXml(xml);
@@ -38,13 +37,6 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ ok: true, report });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "lỗi";
-    await logSync(
-      "import",
-      "error",
-      { courses: 0, students: 0, sessions: 0 },
-      msg,
-    );
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return logSyncError("import", e);
   }
 }

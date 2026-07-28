@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/client-api";
 
 type ScenarioPart = {
   key: string;
@@ -114,10 +115,9 @@ export default function ExamRunner({
   async function submitExam() {
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/exam/${sessionId}/submit`, {
+      const res = await apiFetch(`/api/exam/${sessionId}/submit`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mcAnswers: answers }),
+        json: { mcAnswers: answers },
       });
       if (!res.ok) throw new Error("Lỗi nộp bài");
       router.push(`/exam/${sessionId}/result`);

@@ -4,6 +4,7 @@ import { admins } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createSessionToken, setAdminCookie, verifyPassword } from "@/lib/auth";
 import { ensureSeed } from "@/lib/seed";
+import { jsonError } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -11,20 +12,14 @@ export async function POST(req: Request) {
   await ensureSeed();
   const { username, password } = await req.json();
   if (!username || !password) {
-    return NextResponse.json(
-      { error: "Nhập tài khoản và mật khẩu" },
-      { status: 400 },
-    );
+    return jsonError("Nhập tài khoản và mật khẩu", 400);
   }
   const [admin] = await db
     .select()
     .from(admins)
     .where(eq(admins.username, String(username).trim()));
   if (!admin || !verifyPassword(String(password), admin.passwordHash)) {
-    return NextResponse.json(
-      { error: "Sai tài khoản hoặc mật khẩu" },
-      { status: 401 },
-    );
+    return jsonError("Sai tài khoản hoặc mật khẩu", 401);
   }
   const token = createSessionToken(admin.id, admin.username);
   await setAdminCookie(token);
